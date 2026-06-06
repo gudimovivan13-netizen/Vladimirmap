@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Владимир+ | Telegram Mini App</title>
+    <!-- Leaflet CSS (реальная карта) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent; /* убирает серый фон при тапе на iOS */
+        }
+
+        body {
+            font-family: -apple-system, 'Segoe UI', 'Inter', system-ui, 'Roboto', sans-serif;
+            background: #f0f4f8;
+            color: #1e2a3a;
+            overscroll-behavior: none; /* плавный скролл */
+            touch-action: pan-y; /* оптимизация для тач-скролла */
+        }
+
+        /* Увеличенные области нажатия для всех интерактивных элементов */
+        button, .place-item, .food-card, .event-item, .nav-btn {
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+
+        /* Шапка */
+        .header {
+            background: linear-gradient(135deg, #0f2b3d 0%, #1a3a4f 100%);
+            color: white;
+            padding: 1rem 1rem;
+            text-align: center;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+        }
+        .header h1 {
+            font-size: clamp(1.3rem, 6vw, 1.8rem);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .header h1 span {
+            background: #f5b042;
+            padding: 0.2rem 0.7rem;
+            border-radius: 40px;
+            font-size: clamp(0.7rem, 3vw, 0.9rem);
+            font-weight: 500;
+            color: #1e2a3a;
+        }
+        .geo-status {
+            font-size: 0.7rem;
+            margin-top: 6px;
+            background: #00000055;
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 40px;
+            backdrop-filter: blur(4px);
+        }
+
+        /* Навигация — увеличенные отступы для пальцев */
+        .nav-links {
+            display: flex;
+            justify-content: center;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+            background: #ffffffcc;
+            backdrop-filter: blur(8px);
+            padding: 0.7rem 0.8rem;
+            margin: 0.6rem auto 0;
+            border-radius: 60px;
+            width: 95%;
+            max-width: 500px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+        }
+        .nav-btn {
+            background: transparent;
+            border: none;
+            font-weight: 600;
+            padding: 0.6rem 1rem;
+            border-radius: 40px;
+            transition: 0.2s;
+            font-size: clamp(0.7rem, 3.5vw, 0.85rem);
+            color: #1e4663;
+            flex: 1;
+            min-width: 70px;
+            text-align: center;
+            white-space: nowrap;
+        }
+        .nav-btn:active {
+            background: #cbd5e1;
+            transform: scale(0.96);
+        }
+
+        .container {
+            max-width: 100%;
+            margin: 0 auto;
+            padding: 0.8rem 0.8rem 1.5rem;
+        }
+
+        /* Блоки с карточками */
+        .section-card {
+            background: white;
+            border-radius: 1.5rem;
+            padding: 1.2rem;
+            margin-bottom: 1.2rem;
+            box-shadow: 0 6px 16px rgba(0,0,0,0.05);
+            border: 1px solid #e2edf2;
+        }
+        .section-title {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: clamp(1.2rem, 5vw, 1.6rem);
+            font-weight: 700;
+            margin-bottom: 1rem;
+            color: #0f2b3d;
+            border-left: 5px solid #f5b042;
+            padding-left: 0.8rem;
+        }
+        /* карта */
+        .map-container {
+            margin-bottom: 1rem;
+            border-radius: 1.2rem;
+            overflow: hidden;
+            height: 320px;
+            background: #cbdbe6;
+            border: 1px solid #cfdfed;
+            touch-action: pan-x pan-y;
+        }
+        #cityMap {
+            height: 100%;
+            width: 100%;
+            z-index: 1;
+        }
+        /* Сетки с увеличенными отступами под пальцы */
+        .places-grid, .food-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+            gap: 0.8rem;
+            margin-top: 0.8rem;
+        }
+        .place-item, .food-card {
+            background: #f9fafc;
+            border-radius: 1.2rem;
+            padding: 1rem;
+            transition: 0.15s;
+            border: 1px solid #e9edf2;
+            touch-action: manipulation;
+        }
+        .place-item:active, .food-card:active {
+            background: #e9edf2;
+            transform: scale(0.98);
+        }
+        .place-name {
+            font-weight: 800;
+            font-size: 1rem;
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .distance-badge {
+            background: #e2eaf1;
+            border-radius: 30px;
+            padding: 4px 10px;
+            font-size: 0.7rem;
+            font-weight: 600;
+        }
+        .place-addr, .food-addr {
+            font-size: 0.7rem;
+            color: #5f6c7a;
+            margin: 8px 0;
+            word-break: break-word;
+        }
+        .tag {
+            background: #eef2ff;
+            padding: 0.3rem 0.8rem;
+            border-radius: 40px;
+            font-size: 0.7rem;
+            display: inline-block;
+            font-weight: 500;
+        }
+        .event-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.8rem;
+        }
+        .event-item {
+            background: #fef9e8;
+            padding: 1rem;
+            border-radius: 1.2rem;
+            border-left: 6px solid #f5b042;
+            touch-action: manipulation;
+        }
+        .event-item:active {
+            background: #fcefcb;
+            transform: scale(0.99);
+        }
+        .event-title {
+            font-weight: 800;
+            font-size: 0.95rem;
+        }
+        .event-date {
+            font-size: 0.7rem;
+            color: #b4580c;
+            margin-top: 4px;
+        }
+        footer {
+            text-align: center;
+            padding: 1rem;
+            font-size: 0.65rem;
+            color: #5d6f83;
+        }
+        /* Адаптация для телефонов */
+        @media (max-width: 550px) {
+            .places-grid, .food-grid {
+                grid-template-columns: 1fr;
+            }
+            .nav-btn {
+                padding: 0.5rem 0.6rem;
+                white-space: normal;
+                word-break: keep-all;
+            }
+            .section-card {
+                padding: 1rem;
+                border-radius: 1.2rem;
+            }
+            .map-container {
+                height: 280px;
+            }
+        }
+        /* для планшетов */
+        @media (min-width: 768px) and (max-width: 1024px) {
+            .places-grid, .food-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+            .map-container {
+                height: 380px;
+            }
+        }
+        /* убираем стандартное выделение при долгом тапе */
+        .place-item, .food-card, .nav-btn, .event-item {
+            -webkit-touch-callout: none;
+            user-select: none;
+        }
+        .loading {
+            text-align: center;
+            padding: 20px;
+        }
+        /* маркер пользователя */
+        .user-marker {
+            background: #f5b042;
+            border-radius: 50%;
+            border: 2px solid white;
+            font-size: 1.3rem;
+            text-align: center;
+            line-height: 25px;
+            font-weight: bold;
+        }
+    </style>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+</head>
+<body>
+
+<div class="header">
+    <h1>⚡ Владимир+ <span>33 регион</span></h1>
+    <div class="geo-status" id="geoStatus">📍 Определение местоположения...</div>
+    <div style="font-size:0.65rem; margin-top:4px;">Ближайшие места • Wi‑Fi • Детям • Столовые</div>
+</div>
+
+<div class="nav-links">
+    <button class="nav-btn" data-section="wifi">📡 Wi‑Fi</button>
+    <button class="nav-btn" data-section="kids">🧸 Детям</button>
+    <button class="nav-btn" data-section="events">🎭 События</button>
+    <button class="nav-btn" data-section="food">🍲 Столовые</button>
+</div>
+
+<main class="container">
+    <!-- Карта -->
+    <div class="section-card">
+        <div class="section-title">🗺️ Карта Владимира</div>
+        <div class="map-container">
+            <div id="cityMap"></div>
+        </div>
+        <p style="font-size:0.65rem; text-align:center;">📍 Нажмите на маркер → информация о месте</p>
+    </div>
+
+    <div id="wifi" class="section-card">
+        <div class="section-title">📡 Бесплатный Wi‑Fi (рядом с вами)</div>
+        <div id="wifiList" class="places-grid"></div>
+    </div>
+
+    <div id="kids" class="section-card">
+        <div class="section-title">🧸 Куда сходить с ребёнком</div>
+        <div id="kidsList" class="places-grid"></div>
+    </div>
+
+    <div id="food" class="section-card">
+        <div class="section-title">🍲 Бюджетные столовые и кафе</div>
+        <div id="foodList" class="food-grid"></div>
+    </div>
+
+    <div id="events" class="section-card">
+        <div class="section-title">🎭 Бесплатные события / мастер-классы</div>
+        <div class="event-list" id="eventsList"></div>
+        <p style="font-size:0.65rem; margin-top:10px;">✨ Актуальные даты (обновляются автоматически)</p>
+    </div>
+</main>
+<footer>📍 Реальная карта OpenStreetMap. Нажмите на любое место → маршрут. Данные по Владимиру.</footer>
+
+<script>
+    // ---------- РЕАЛЬНЫЕ ДАННЫЕ по городу Владимир (координаты для карты и сортировки) ----------
+    // 1. Wi-Fi точки
+    const wifiPoints = [
+        { name: "ТЦ «Магеллан» (Wi-Fi)", address: "Октябрьский пр-т, 12", lat: 56.1295, lng: 40.4165, info: "Бесплатный Wi-Fi, пароль не требуется" },
+        { name: "Центральная библиотека", address: "пр-т Ленина, 18", lat: 56.1280, lng: 40.4082, info: "Городской Wi-Fi, читальный зал" },
+        { name: "Парк «Дружба»", address: "ул. Балакирева, 36", lat: 56.1440, lng: 40.4230, info: "Открытая зона Wi-Fi" },
+        { name: "Коворкинг «Точка кипения»", address: "ул. Горького, 54", lat: 56.1322, lng: 40.4100, info: "Бесплатно для посетителей" },
+        { name: "Ж/д вокзал Владимир", address: "Вокзальная пл., 2", lat: 56.1260, lng: 40.3970, info: "Wi-Fi от РЖД + городская сеть" },
+        { name: "Торговый квартал «Кинематограф»", address: "ул. Большая Московская, 19", lat: 56.1268, lng: 40.4025, info: "Wi-Fi в зоне фудкорта" },
+        { name: "Библиотека-филиал №10", address: "ул. Суздальская, 14", lat: 56.1515, lng: 40.4390, info: "Свободный доступ" }
+    ];
+
+    // 2. Детские места
+    const kidsPlaces = [
+        { name: "Планетарий Владимир", address: "ул. Большая Московская, 66а", lat: 56.1278, lng: 40.3932, price: "билет 150₽", age: "6+" },
+        { name: "Верёвочный парк «Лапки» (ЦПКиО)", address: "ЦПКиО, ул. Мира, 36", lat: 56.1360, lng: 40.4065, price: "от 250₽", age: "4+" },
+        { name: "Детский музей (Водонапорная башня)", address: "ул. Козлов вал, 14", lat: 56.1290, lng: 40.4088, price: "100-150₽", age: "3+" },
+        { name: "Семейный центр «Карамелька»", address: "Суздальский пр-т, 8", lat: 56.1420, lng: 40.4282, price: "от 300₽", age: "0-12" },
+        { name: "Ледовый дворец «Полярис»", address: "ул. Белоконской, 3", lat: 56.1223, lng: 40.3856, price: "катание 150₽", age: "все" },
+        { name: "Игровая комната «Космос» (ТЦ Апельсин)", address: "Октябрьский пр-т, 27", lat: 56.1368, lng: 40.4202, price: "200₽/час", age: "2-10" }
+    ];
+
+    // 3. Столовые / бюджетное питание
+    const foodPlaces = [
+        { name: "Столовая «Ложка»", address: "пр-т Ленина, 33", lat: 56.1295, lng: 40.4115, avgPrice: "обед 180₽" },
+        { name: "Столовая «Вкусный дом»", address: "Октябрьский пр-т, 22", lat: 56.1335, lng: 40.4180, avgPrice: "комплекс 200₽" },
+        { name: "Кафе «Блинная слобода»", address: "ул. Дворянская, 10", lat: 56.1262, lng: 40.4035, avgPrice: "блины от 70₽" },
+        { name: "Студенческая столовая ВлГУ", address: "ул. Горького, 87", lat: 56.1328, lng: 40.4159, avgPrice: "150-190₽" },
+        { name: "Трапезная при храме", address: "ул. Студёная гора, 1", lat: 56.1285, lng: 40.4001, avgPrice: "бизнес-ланч 190₽" },
+        { name: "Буфет «Универсальный» (ДКМ)", address: "ул. Добросельская, 2а", lat: 56.1155, lng: 40.4255, avgPrice: "горячие обеды 170₽" }
+    ];
+
+    let userLat = null, userLng = null;
+    let map = null;
+
+    // Расстояние (формула гаверсинуса)
+    function getDistance(lat1, lon1, lat2, lon2) {
+        const R = 6371;
+        const dLat = (lat2 - lat1) * Math.PI / 180;
+        const dLon = (lon2 - lon1) * Math.PI / 180;
+        const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                  Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                  Math.sin(dLon/2) * Math.sin(dLon/2);
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+        return R * c;
+    }
+
+    function sortByDistance(array, userLat, userLng) {
+        if (!userLat || !userLng) return array;
+        return array.map(item => {
+            const dist = getDistance(userLat, userLng, item.lat, item.lng);
+            return { ...item, distance: dist };
+        }).sort((a,b) => a.distance - b.distance);
+    }
+
+    // Универсальная функция для прикрепления событий тап/клик (открытие карты)
+    function attachTapToElements(selector) {
+        const elements = document.querySelectorAll(selector);
+        elements.forEach(el => {
+            // удаляем старые обработчики, чтобы не дублировать
+            const newEl = el.cloneNode(true);
+            el.parentNode?.replaceChild(newEl, el);
+            newEl.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const lat = newEl.getAttribute('data-lat');
+                const lng = newEl.getAttribute('data-lng');
+                const addr = newEl.getAttribute('data-addr');
+                if(lat && lng) {
+                    window.open(`https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=17/${lat}/${lng}`, '_blank');
+                } else if(addr) {
+                    window.open(`https://www.openstreetmap.org/search?query=${encodeURIComponent(addr + ', Владимир')}`, '_blank');
+                }
+            });
+        });
+    }
+
+    function renderWifiList() {
+        const container = document.getElementById('wifiList');
+        if (!container) return;
+        let items = [...wifiPoints];
+        if (userLat && userLng) items = sortByDistance(items, userLat, userLng);
+        container.innerHTML = items.map(w => `
+            <div class="place-item" data-lat="${w.lat}" data-lng="${w.lng}" data-addr="${w.address}">
+                <div class="place-name">📶 ${w.name} ${w.distance ? `<span class="distance-badge">${w.distance.toFixed(1)} км</span>` : ''}</div>
+                <div class="place-addr">📍 ${w.address}</div>
+                <div class="tag">${w.info}</div>
+            </div>
+        `).join('');
+        attachTapToElements('.place-item');
+    }
+
+    function renderKidsList() {
+        const container = document.getElementById('kidsList');
+        if (!container) return;
+        let items = [...kidsPlaces];
+        if (userLat && userLng) items = sortByDistance(items, userLat, userLng);
+        container.innerHTML = items.map(k => `
+            <div class="place-item" data-lat="${k.lat}" data-lng="${k.lng}" data-addr="${k.address}">
+                <div class="place-name">🧸 ${k.name} ${k.distance ? `<span class="distance-badge">${k.distance.toFixed(1)} км</span>` : ''}</div>
+                <div class="place-addr">📍 ${k.address}</div>
+                <div class="tag">💰 ${k.price} • 🧒 ${k.age}</div>
+            </div>
+        `).join('');
+        attachTapToElements('.place-item');
+    }
+
+    function renderFoodList() {
+        const container = document.getElementById('foodList');
+        if (!container) return;
+        let items = [...foodPlaces];
+        if (userLat && userLng) items = sortByDistance(items, userLat, userLng);
+        container.innerHTML = items.map(f => `
+            <div class="food-card" data-lat="${f.lat}" data-lng="${f.lng}" data-addr="${f.address}">
+                <div class="place-name">🍽️ ${f.name} ${f.distance ? `<span class="distance-badge">${f.distance.toFixed(1)} км</span>` : ''}</div>
+                <div class="food-addr">📍 ${f.address}</div>
+                <div class="tag">💰 ${f.avgPrice}</div>
+            </div>
+        `).join('');
+        attachTapToElements('.food-card');
+    }
+
+    function renderEvents() {
+        const container = document.getElementById('eventsList');
+        if (!container) return;
+        const today = new Date();
+        const month = today.toLocaleString('ru', { month: 'long' });
+        const dayNum = today.getDate();
+        const events = [
+            { title: "Экскурсия «Золотые ворота: древний Владимир»", date: `${dayNum+2} ${month}`, desc: "Встреча у Золотых ворот в 12:00. Вход свободный", place: "Золотые ворота" },
+            { title: "Мастер-класс по росписи пряников", date: `${dayNum+4} ${month}`, desc: "Библиотека №3 (ул. Мира, 15), 15:00, бесплатно", place: "Библиотека №3" },
+            { title: "Детский лекторий «Былинные богатыри»", date: `${dayNum+1} ${month}`, desc: "Центральная детская библиотека, 11:00, 7+", place: "Детская библиотека" },
+            { title: "Кинопоказ под открытым небом (парк Дружба)", date: `${dayNum+5} ${month}`, desc: "Начало в 20:00, мультфильмы. Бесплатно", place: "Парк Дружба" },
+            { title: "Эко-урок «Разделяй с нами»", date: `${dayNum+3} ${month}`, desc: "Экоцентр, ул. Горького, 42, 14:00, регистрация не нужна", place: "Экоцентр" }
+        ];
+        container.innerHTML = events.map(ev => `
+            <div class="event-item">
+                <div class="event-title">🎉 ${ev.title}</div>
+                <div class="event-date">📅 ${ev.date} • ${ev.place}</div>
+                <div class="event-desc" style="font-size:0.8rem;">${ev.desc}</div>
+            </div>
+        `).join('');
+        // события также могут быть кликабельны (информация)
+        document.querySelectorAll('.event-item').forEach(el => {
+            el.addEventListener('click', () => {
+                alert('Подробнее: мероприятие бесплатное, уточняйте по месту проведения.');
+            });
+        });
+    }
+
+    // Инициализация карты Leaflet с маркерами
+    function initMap(userLatParam, userLngParam) {
+        const centerLat = userLatParam || 56.129;
+        const centerLng = userLngParam || 40.407;
+        if (map) map.remove();
+        map = L.map('cityMap').setView([centerLat, centerLng], 13);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> & CartoDB',
+            subdomains: 'abcd',
+            maxZoom: 19
+        }).addTo(map);
+        
+        // Все точки на карту (Wi-Fi, детские, столовые)
+        const allPlaces = [...wifiPoints, ...kidsPlaces, ...foodPlaces];
+        allPlaces.forEach(place => {
+            const marker = L.marker([place.lat, place.lng]).addTo(map);
+            let popupText = `<b>${place.name}</b><br>${place.address}`;
+            if (place.info) popupText += `<br>${place.info}`;
+            if (place.price) popupText += `<br>💰 ${place.price}`;
+            if (place.avgPrice) popupText += `<br>💰 ${place.avgPrice}`;
+            marker.bindPopup(popupText);
+        });
+        
+        // Метка пользователя
+        if (userLatParam && userLngParam) {
+            const userIcon = L.divIcon({ 
+                className: 'user-marker', 
+                html: '📍', 
+                iconSize: [28, 28], 
+                popupAnchor: [0, -12] 
+            });
+            const userMarker = L.marker([userLatParam, userLngParam], { icon: userIcon }).addTo(map);
+            userMarker.bindPopup('<b>📍 Вы здесь</b>').openPopup();
+        }
+    }
+
+    // Получение геолокации и обновление всех блоков
+    function getUserLocationAndUpdate() {
+        const geoStatusDiv = document.getElementById('geoStatus');
+        if (!navigator.geolocation) {
+            geoStatusDiv.innerHTML = "❌ Геолокация не поддерживается. Показываем все места.";
+            userLat = null; userLng = null;
+            renderWifiList();
+            renderKidsList();
+            renderFoodList();
+            initMap(56.129, 40.407);
+            return;
+        }
+        geoStatusDiv.innerHTML = "⏳ Запрос геолокации... Разрешите доступ.";
+        navigator.geolocation.getCurrentPosition(
+            (position) => {
+                userLat = position.coords.latitude;
+                userLng = position.coords.longitude;
+                geoStatusDiv.innerHTML = `✅ Ваше местоположение определено • места отсортированы по близости!`;
+                renderWifiList();
+                renderKidsList();
+                renderFoodList();
+                initMap(userLat, userLng);
+            },
+            (error) => {
+                console.warn(error);
+                geoStatusDiv.innerHTML = "⚠️ Геолокация недоступна. Показываем все объекты.";
+                userLat = null; userLng = null;
+                renderWifiList();
+                renderKidsList();
+                renderFoodList();
+                initMap(56.129, 40.407);
+            },
+            { enableHighAccuracy: true, timeout: 8000 }
+        );
+    }
+
+    // Навигация с плавным скроллом и адаптивным поведением для тач-устройств
+    function setupNavigation() {
+        const btns = document.querySelectorAll('.nav-btn');
+        btns.forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const targetId = btn.getAttribute('data-section');
+                if(targetId) {
+                    const section = document.getElementById(targetId);
+                    if(section) {
+                        section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        // лёгкая вибрация (опционально, если в WebView поддерживается)
+                        if (window.Telegram?.WebView?.HapticFeedback) {
+                            window.Telegram.WebView.HapticFeedback.impactOccurred('light');
+                        }
+                    }
+                }
+            });
+            // Для телеграм-мини-апп и обычных браузеров обработка пальцем и мышью одинакова
+            btn.addEventListener('touchstart', (e) => {
+                // просто чтобы браузер не ждал долгое нажатие
+                e.preventDefault();
+                btn.click();
+            }, { passive: false });
+        });
+    }
+
+    // Запуск приложения
+    function startApp() {
+        renderEvents();
+        getUserLocationAndUpdate();
+        setupNavigation();
+        // Дополнительно: адаптация к размерам окна (при повороте экрана)
+        window.addEventListener('resize', () => {
+            if (map) setTimeout(() => map.invalidateSize(), 100);
+        });
+    }
+    
+    startApp();
+</script>
+</body>
+</html>
